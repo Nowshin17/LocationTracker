@@ -6,4 +6,9 @@ class MainScreenController extends GetxController {
   void navigateToHome() {
     Get.toNamed(AppRoutes.home);
   }
+
+  // Navigate to attendee session
+  void navigateToAttendeeSession() {
+    Get.toNamed(AppRoutes.attendeeSession);
+  }
 }
