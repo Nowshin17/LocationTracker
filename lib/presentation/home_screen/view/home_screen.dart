@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import '../controller/main_screen_controller.dart';
+import '../controller/home_screen_controller.dart';
 
-class MainScreen extends StatelessWidget {
-  const MainScreen({super.key});
+class HomeScreen extends StatelessWidget {
+  const HomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -23,14 +23,14 @@ class MainScreen extends StatelessWidget {
             const Text(
               'Welcome to Location Tracker',
               style: TextStyle(
-                fontSize: 28,
+                fontSize: 26,
                 fontWeight: FontWeight.bold,
                 color: Colors.deepPurple,
               ),
             ),
             const SizedBox(height: 10),
             const Text(
-              'Track your location with ease',
+              "Drop a pin on the map to create a check-in point",
               style: TextStyle(fontSize: 16, color: Colors.grey),
             ),
             const SizedBox(height: 40),
@@ -48,7 +48,7 @@ class MainScreen extends StatelessWidget {
                 ),
               ),
               child: const Text(
-                'Get Started',
+                'Create Check-In',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
             ),

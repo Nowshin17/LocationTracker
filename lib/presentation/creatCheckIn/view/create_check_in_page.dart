@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
-import '../controller/home_page_controller.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' as gmaps;
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart' as ll;
+import '../controller/create_check_in_page_controller.dart';
 
-class HomePageScreen extends StatelessWidget {
-  const HomePageScreen({super.key});
+class CreateCheckInScreen extends StatelessWidget {
+  const CreateCheckInScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // Initialize the controller
     Get.put(HomePageController());
 
     return Scaffold(
@@ -23,7 +24,6 @@ class HomePageScreen extends StatelessWidget {
               padding: const EdgeInsets.all(16.0),
               child: Column(
                 children: [
-                  // Map Card
                   Expanded(
                     flex: 3,
                     child: Card(
@@ -35,19 +35,7 @@ class HomePageScreen extends StatelessWidget {
                         borderRadius: BorderRadius.circular(12),
                         child:
                             controller.selectedLocation != null
-                                ? GoogleMap(
-                                  onMapCreated: controller.onMapCreated,
-                                  initialCameraPosition: CameraPosition(
-                                    target: controller.selectedLocation!,
-                                    zoom: 15.0,
-                                  ),
-                                  markers: controller.markers,
-                                  circles: controller.circles,
-                                  onTap: controller.onMapTap,
-                                  myLocationEnabled: true,
-                                  myLocationButtonEnabled: true,
-                                  zoomControlsEnabled: false,
-                                )
+                                ? _OSMMap(controller: controller)
                                 : const Center(
                                   child: CircularProgressIndicator(),
                                 ),
@@ -56,8 +44,6 @@ class HomePageScreen extends StatelessWidget {
                   ),
 
                   const SizedBox(height: 20),
-
-                  // Radius Slider Section
                   Card(
                     elevation: 2,
                     shape: RoundedRectangleBorder(
@@ -101,7 +87,7 @@ class HomePageScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 8),
                           Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                             children:
                                 controller.radiusValues.map((value) {
                                   return GestureDetector(
@@ -138,8 +124,6 @@ class HomePageScreen extends StatelessWidget {
                   ),
 
                   const SizedBox(height: 20),
-
-                  // Go Live Button
                   SizedBox(
                     width: double.infinity,
                     height: 56,
@@ -166,7 +150,7 @@ class HomePageScreen extends StatelessWidget {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            controller.isLive ? 'Stop Live' : 'Go Live',
+                            controller.isLive ? 'Deactivate' : 'Go Active',
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
@@ -216,6 +200,90 @@ class HomePageScreen extends StatelessWidget {
               ),
             ),
       ),
+    );
+  }
+}
+
+class _OSMMap extends StatelessWidget {
+  final HomePageController controller;
+  const _OSMMap({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final gsel = controller.selectedLocation!;
+    final center = ll.LatLng(gsel.latitude, gsel.longitude);
+
+    return Stack(
+      children: [
+        FlutterMap(
+          options: MapOptions(
+            initialCenter: center,
+            initialZoom: 15,
+            onTap: (tapPos, point) {
+              controller.onMapTap(
+                gmaps.LatLng(point.latitude, point.longitude),
+              );
+            },
+          ),
+          children: [
+            TileLayer(
+              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              userAgentPackageName:
+                  'com.example.locationtracker', // real package
+              tileProvider: NetworkTileProvider(
+                headers: {
+                  'User-Agent':
+                      'LocationTracker/1.0 (contact:ankitachowdhury017@gmail.com)',
+                },
+              ),
+            ),
+            CircleLayer(
+              circles: [
+                CircleMarker(
+                  point: center,
+                  radius: controller.radius,
+                  useRadiusInMeter: true,
+                  borderColor: Colors.deepPurple,
+                  borderStrokeWidth: 2,
+                  color: Colors.deepPurple.withOpacity(0.15),
+                ),
+              ],
+            ),
+            MarkerLayer(
+              markers: [
+                Marker(
+                  point: center,
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.topCenter,
+                  child: const Icon(
+                    Icons.location_on,
+                    color: Colors.red,
+                    size: 40,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+
+        // Manual attribution (bottom-right)
+        Positioned(
+          right: 8,
+          bottom: 8,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.8),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: const Text(
+              '© OpenStreetMap contributors',
+              style: TextStyle(fontSize: 11),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
