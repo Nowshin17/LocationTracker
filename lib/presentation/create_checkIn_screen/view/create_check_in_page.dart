@@ -131,7 +131,7 @@ class CreateCheckInScreen extends StatelessWidget {
                       onPressed:
                           controller.isLocationSelected && !controller.isLive
                               ? controller.goLive
-                              : null,
+                              : controller.stopLive,
                       style: ElevatedButton.styleFrom(
                         backgroundColor:
                             controller.isLive ? Colors.red : Colors.deepPurple,
