@@ -1,5 +1,6 @@
 import 'package:get/get.dart';
-import 'package:locationtracker/presentation/creatCheckIn/view/create_check_in_page.dart';
+import 'package:locationtracker/presentation/create_checkIn_screen/view/create_check_in_page.dart';
+
 import 'package:locationtracker/presentation/home_screen/view/home_screen.dart';
 import 'package:locationtracker/presentation/attendee_session/view/attendee_session_screen.dart';
 
