@@ -18,24 +18,38 @@ class AttendeeSessionScreen extends StatelessWidget {
         centerTitle: true,
       ),
       body: GetBuilder<AttendeeSessionController>(
-        builder:
-            (controller) => Padding(
-              padding: const EdgeInsets.all(16.0),
+        builder: (controller) {
+          // Show loading state if checkpoint data is not loaded
+          if (controller.isLoadingLocation || controller.checkpointData == null) {
+            return const Center(
               child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Expanded(
-                    flex: 3,
-                    child: Card(
-                      elevation: 4,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: _OSMMap(controller: controller),
-                      ),
+                  CircularProgressIndicator(),
+                  SizedBox(height: 16),
+                  Text('Loading checkpoint data...'),
+                ],
+              ),
+            );
+          }
+
+          return Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: Card(
+                    elevation: 4,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: _OSMMap(controller: controller),
                     ),
                   ),
+                ),
 
                   const SizedBox(height: 20),
 
@@ -54,7 +68,7 @@ class AttendeeSessionScreen extends StatelessWidget {
                               Container(
                                 padding: const EdgeInsets.all(8),
                                 decoration: BoxDecoration(
-                                  color: Colors.deepPurple.withOpacity(0.1),
+                                  color: Colors.deepPurple.withValues(alpha: 0.1),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: const Icon(
@@ -117,14 +131,14 @@ class AttendeeSessionScreen extends StatelessWidget {
                             decoration: BoxDecoration(
                               color:
                                   controller.isInsideRadius
-                                      ? Colors.green.withOpacity(0.1)
-                                      : Colors.orange.withOpacity(0.1),
+                                      ? Colors.green.withValues(alpha: 0.1)
+                                      : Colors.orange.withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(
                                 color:
                                     controller.isInsideRadius
-                                        ? Colors.green.withOpacity(0.3)
-                                        : Colors.orange.withOpacity(0.3),
+                                        ? Colors.green.withValues(alpha: 0.3)
+                                        : Colors.orange.withValues(alpha: 0.3),
                               ),
                             ),
                             child: Row(
@@ -168,10 +182,10 @@ class AttendeeSessionScreen extends StatelessWidget {
                         vertical: 8,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.orange.withOpacity(0.1),
+                        color: Colors.orange.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
-                          color: Colors.orange.withOpacity(0.3),
+                          color: Colors.orange.withValues(alpha: 0.3),
                         ),
                       ),
                       child: Row(
@@ -207,9 +221,9 @@ class AttendeeSessionScreen extends StatelessWidget {
                         vertical: 12,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.blue.withOpacity(0.1),
+                        color: Colors.blue.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.blue.withOpacity(0.3)),
+                        border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
                       ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -229,35 +243,61 @@ class AttendeeSessionScreen extends StatelessWidget {
                     ),
                   ],
 
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed:
-                          controller.isButtonEnabled
-                              ? controller.checkIn
-                              : null,
-                      icon: const Icon(Icons.login),
-                      label: Text(
-                        controller.isCheckedIn ? 'Checked In' : 'Check In',
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor:
-                            controller.isCheckedIn
-                                ? Colors.green
-                                : Colors.deepPurple,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                  // Only show check-in button if user is not already checked in
+                  if (!controller.isCheckedIn) ...[
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed:
+                            controller.isButtonEnabled
+                                ? controller.checkIn
+                                : null,
+                        icon: const Icon(Icons.login),
+                        label: const Text('Check In'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.deepPurple,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                  ] else ...[
+                    // Show checked-in status instead of button
+                    const SizedBox(height: 20),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      decoration: BoxDecoration(
+                        color: Colors.green.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.green.withValues(alpha: 0.3)),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.check_circle, color: Colors.green, size: 24),
+                          const SizedBox(width: 8),
+                          Text(
+                            'You are checked in',
+                            style: TextStyle(
+                              color: Colors.green[700],
+                              fontWeight: FontWeight.w600,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                 ],
               ),
-            ),
+            );
+        },
       ),
     );
   }
@@ -269,6 +309,13 @@ class _OSMMap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Add null checks and fallback values
+    if (controller.checkpointData == null) {
+      return const Center(
+        child: CircularProgressIndicator(),
+      );
+    }
+
     final checkpointCenter = ll.LatLng(
       controller.checkpointLocation.latitude,
       controller.checkpointLocation.longitude,
@@ -305,7 +352,7 @@ class _OSMMap extends StatelessWidget {
                   useRadiusInMeter: true,
                   borderColor: Colors.deepPurple,
                   borderStrokeWidth: 2,
-                  color: Colors.deepPurple.withOpacity(0.15),
+                  color: Colors.deepPurple.withValues(alpha: 0.15),
                 ),
               ],
             ),
@@ -334,7 +381,7 @@ class _OSMMap extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.9),
+              color: Colors.white.withValues(alpha: 0.9),
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
                 color: controller.isInsideRadius ? Colors.green : Colors.orange,
@@ -342,7 +389,7 @@ class _OSMMap extends StatelessWidget {
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.1),
+                  color: Colors.black.withValues(alpha: 0.1),
                   blurRadius: 4,
                   offset: const Offset(0, 2),
                 ),
@@ -382,10 +429,10 @@ class _OSMMap extends StatelessWidget {
             decoration: BoxDecoration(
               color:
                   controller.isCheckedIn
-                      ? Colors.green.withOpacity(0.9)
+                      ? Colors.green.withValues(alpha: 0.9)
                       : controller.isInsideRadius
-                      ? Colors.blue.withOpacity(0.9)
-                      : Colors.orange.withOpacity(0.9),
+                      ? Colors.blue.withValues(alpha: 0.9)
+                      : Colors.orange.withValues(alpha: 0.9),
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
@@ -409,7 +456,7 @@ class _OSMMap extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.8),
+              color: Colors.white.withValues(alpha: 0.8),
               borderRadius: BorderRadius.circular(6),
             ),
             child: const Text(

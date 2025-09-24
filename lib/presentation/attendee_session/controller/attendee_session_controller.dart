@@ -1,24 +1,34 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:firebase_core/firebase_core.dart';
 import '../../../data/models/location_data.dart';
+import '../../../data/services/firebase_location_service.dart';
 
 class AttendeeSessionController extends GetxController {
-  late LocationData checkpointData;
+  LocationData? checkpointData;
   String? currentUserDeviceId;
+  String? targetLocationDeviceId; // The device ID of the location to join
+  bool isLoadingLocation = false;
+  Timer? _refreshTimer;
 
   // Checkpoint data
   String get checkpointName =>
-      'Checkpoint ${checkpointData.deviceId.substring(0, 6)}';
+      checkpointData != null 
+          ? 'Checkpoint ${checkpointData!.deviceId.substring(0, 6)}'
+          : 'No Checkpoint';
   String get checkpointAddress => 'Fetched from backend';
   LatLng get checkpointLocation =>
-      LatLng(checkpointData.latitude, checkpointData.longitude);
-  double get checkpointRadius => checkpointData.radiusInMeters;
+      checkpointData != null 
+          ? LatLng(checkpointData!.latitude, checkpointData!.longitude)
+          : const LatLng(0.0, 0.0);
+  double get checkpointRadius => checkpointData?.radiusInMeters ?? 0.0;
 
   // Checked-in users (from backend)
-  Set<String> get checkedInUsers => checkpointData.checkedInUsers;
+  Set<String> get checkedInUsers => checkpointData?.checkedInUsers ?? <String>{};
   int get currentAttendees => checkedInUsers.length;
 
   // User location and distance
@@ -32,16 +42,14 @@ class AttendeeSessionController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    checkpointData = LocationData(
-      deviceId: 'checkpoint_device_001',
-      latitude: 23.7749,
-      longitude: 90.4194,
-      createdOn: DateTime.now(),
-      radiusInMeters: 75.0,
-      checkedInUsers: <String>{'device_001', 'device_002'},
-    );
-
     _initialiseSession();
+    _startRefreshTimer();
+  }
+
+  @override
+  void onClose() {
+    _refreshTimer?.cancel();
+    super.onClose();
   }
 
   Future<void> _initialiseSession() async {
@@ -58,11 +66,44 @@ class AttendeeSessionController extends GetxController {
       return;
     }
 
-    isCheckedIn = checkpointData.checkedInUsers.contains(currentUserDeviceId);
-    update();
-
+    // Load the active location from Firebase
+    await _loadActiveLocation();
     await _getCurrentLocation();
     _startLocationTracking();
+  }
+
+  // Load checkpoint data from Firebase
+  Future<void> _loadCheckpointData() async {
+    if (targetLocationDeviceId != null) {
+      try {
+        checkpointData = await FirebaseLocationService.getLocationObject(
+          targetLocationDeviceId!,
+          loadCheckedInUsers: true,
+        );
+        
+        if (checkpointData != null) {
+          isCheckedIn = checkpointData!.checkedInUsers.contains(currentUserDeviceId);
+          update();
+        } else {
+          Get.snackbar(
+            'Error',
+            'Checkpoint not found. Please check if the location is active.',
+            snackPosition: SnackPosition.BOTTOM,
+            backgroundColor: Colors.red,
+            colorText: Colors.white,
+          );
+        }
+      } catch (e) {
+        print('Error loading checkpoint data: $e');
+        Get.snackbar(
+          'Error',
+          'Failed to load checkpoint data: $e',
+          snackPosition: SnackPosition.BOTTOM,
+          backgroundColor: Colors.red,
+          colorText: Colors.white,
+        );
+      }
+    }
   }
 
   // Get current location
@@ -120,7 +161,7 @@ class AttendeeSessionController extends GetxController {
       final bool wasInside = isInsideRadius;
       isInsideRadius = distanceToCheckpoint <= checkpointRadius;
       if (wasInside && !isInsideRadius && isCheckedIn) {
-        _autoCheckout();
+        _autoCheckout(); // This is now async but we don't await it
         return;
       }
       update();
@@ -128,8 +169,8 @@ class AttendeeSessionController extends GetxController {
   }
 
   // Check in functionality with automatic radius verification
-  void checkIn() {
-    if (currentUserDeviceId == null) {
+  Future<void> checkIn() async {
+    if (currentUserDeviceId == null || targetLocationDeviceId == null) {
       Get.snackbar(
         'Device ID missing',
         'Unable to check in without a device identifier.',
@@ -139,28 +180,63 @@ class AttendeeSessionController extends GetxController {
       );
       return;
     }
+    
     // First verify if user is within radius
     _verifyUserLocation();
 
     if (isInsideRadius && !isCheckedIn) {
-      isCheckedIn = true;
-      final updatedUsers = Set<String>.from(checkedInUsers)
-        ..add(currentUserDeviceId!);
-      checkpointData = checkpointData.copyWith(checkedInUsers: updatedUsers);
-      update();
+      try {
+        // Use Firebase service to check in user
+        final success = await FirebaseLocationService.checkInUser(
+          targetLocationDeviceId!,
+          currentUserDeviceId!,
+        );
+        
+        if (success) {
+          isCheckedIn = true;
+          // Reload checkpoint data to get updated user list
+          await _loadCheckpointData();
+          update();
 
-      // Show success toast
-      Get.snackbar(
-        'Check-in Successful!',
-        'You are within ${checkpointRadius.toInt()}m radius. Welcome!',
-        snackPosition: SnackPosition.BOTTOM,
-        backgroundColor: Colors.green,
-        colorText: Colors.white,
-        duration: const Duration(seconds: 3),
-        margin: const EdgeInsets.all(16.0),
-        borderRadius: 8,
-        icon: const Icon(Icons.check_circle, color: Colors.white),
-      );
+          // Show success toast
+          Get.snackbar(
+            'Check-in Successful!',
+            'You are within ${checkpointRadius.toInt()}m radius. Welcome!',
+            snackPosition: SnackPosition.BOTTOM,
+            backgroundColor: Colors.green,
+            colorText: Colors.white,
+            duration: const Duration(seconds: 3),
+            margin: const EdgeInsets.all(16.0),
+            borderRadius: 8,
+            icon: const Icon(Icons.check_circle, color: Colors.white),
+          );
+        } else {
+          Get.snackbar(
+            'Check-in Failed',
+            'Failed to check in to Firebase. Please try again.',
+            snackPosition: SnackPosition.BOTTOM,
+            backgroundColor: Colors.red,
+            colorText: Colors.white,
+            duration: const Duration(seconds: 3),
+            margin: const EdgeInsets.all(16.0),
+            borderRadius: 8,
+            icon: const Icon(Icons.error, color: Colors.white),
+          );
+        }
+      } catch (e) {
+        print('Error checking in: $e');
+        Get.snackbar(
+          'Check-in Failed',
+          'Error checking in: $e',
+          snackPosition: SnackPosition.BOTTOM,
+          backgroundColor: Colors.red,
+          colorText: Colors.white,
+          duration: const Duration(seconds: 3),
+          margin: const EdgeInsets.all(16.0),
+          borderRadius: 8,
+          icon: const Icon(Icons.error, color: Colors.white),
+        );
+      }
     } else if (!isInsideRadius) {
       // Show error message if user is outside radius
       Get.snackbar(
@@ -190,28 +266,41 @@ class AttendeeSessionController extends GetxController {
     }
   }
 
-  void _autoCheckout() {
-    if (!isCheckedIn || currentUserDeviceId == null) {
+  Future<void> _autoCheckout() async {
+    if (!isCheckedIn || currentUserDeviceId == null || targetLocationDeviceId == null) {
       return;
     }
 
-    final updatedUsers = Set<String>.from(checkedInUsers)
-      ..remove(currentUserDeviceId);
-    checkpointData = checkpointData.copyWith(checkedInUsers: updatedUsers);
-    isCheckedIn = false;
-    update();
+    try {
+      // Use Firebase service to check out user
+      final success = await FirebaseLocationService.checkOutUser(
+        targetLocationDeviceId!,
+        currentUserDeviceId!,
+      );
+      
+      if (success) {
+        isCheckedIn = false;
+        // Reload checkpoint data to get updated user list
+        await _loadCheckpointData();
+        update();
 
-    Get.snackbar(
-      'Checked out automatically',
-      'You moved outside the ${checkpointRadius.toInt()}m radius.',
-      snackPosition: SnackPosition.BOTTOM,
-      backgroundColor: Colors.orange,
-      colorText: Colors.white,
-      duration: const Duration(seconds: 3),
-      margin: const EdgeInsets.all(16.0),
-      borderRadius: 8,
-      icon: const Icon(Icons.warning_amber_rounded, color: Colors.white),
-    );
+        Get.snackbar(
+          'Checked out automatically',
+          'You moved outside the ${checkpointRadius.toInt()}m radius.',
+          snackPosition: SnackPosition.BOTTOM,
+          backgroundColor: Colors.orange,
+          colorText: Colors.white,
+          duration: const Duration(seconds: 3),
+          margin: const EdgeInsets.all(16.0),
+          borderRadius: 8,
+          icon: const Icon(Icons.warning_amber_rounded, color: Colors.white),
+        );
+      } else {
+        print('Failed to check out user from Firebase');
+      }
+    } catch (e) {
+      print('Error during auto checkout: $e');
+    }
   }
 
   // Function to verify user location against checkpoint radius
@@ -227,7 +316,7 @@ class AttendeeSessionController extends GetxController {
       final bool wasInside = isInsideRadius;
       isInsideRadius = distanceToCheckpoint <= checkpointRadius;
       if (wasInside && !isInsideRadius && isCheckedIn) {
-        _autoCheckout();
+        _autoCheckout(); // This is now async but we don't await it
         return;
       }
       update();
@@ -272,12 +361,18 @@ class AttendeeSessionController extends GetxController {
   }
 
   String get formattedTimestamp {
-    final created = checkpointData.createdOn;
-    return '${created.day}/${created.month}/${created.year} at ${created.hour}:${created.minute.toString().padLeft(2, '0')}';
+    if (checkpointData != null) {
+      final created = checkpointData!.createdOn;
+      return '${created.day}/${created.month}/${created.year} at ${created.hour}:${created.minute.toString().padLeft(2, '0')}';
+    }
+    return 'No timestamp available';
   }
 
   String get ownerDeviceInfo {
-    return 'Owner: ${checkpointData.deviceId}';
+    if (checkpointData != null) {
+      return 'Owner: ${checkpointData!.deviceId}';
+    }
+    return 'No owner information';
   }
 
   String get userLocationCoords {
@@ -285,5 +380,91 @@ class AttendeeSessionController extends GetxController {
       return 'Current Location: ${userLocation!.latitude.toStringAsFixed(4)}, ${userLocation!.longitude.toStringAsFixed(4)}';
     }
     return 'Fetching current location...';
+  }
+
+  // Load the single active location from Firebase
+  Future<void> _loadActiveLocation() async {
+    try {
+      // Check if Firebase is initialized
+      if (!Firebase.apps.isNotEmpty) {
+        Get.snackbar(
+          'Firebase Error',
+          'Firebase is not initialized. Please restart the app.',
+          snackPosition: SnackPosition.BOTTOM,
+          backgroundColor: Colors.red,
+          colorText: Colors.white,
+          duration: const Duration(seconds: 3),
+        );
+        return;
+      }
+
+      isLoadingLocation = true;
+      update();
+      
+      final activeLocation = await FirebaseLocationService.getActiveLocation();
+      
+      if (activeLocation != null) {
+        checkpointData = activeLocation;
+        targetLocationDeviceId = activeLocation.deviceId;
+        isCheckedIn = activeLocation.checkedInUsers.contains(currentUserDeviceId);
+        update();
+      } else {
+        Get.snackbar(
+          'No Active Location',
+          'No check-in location is currently active. Please create one first.',
+          snackPosition: SnackPosition.BOTTOM,
+          backgroundColor: Colors.orange,
+          colorText: Colors.white,
+          duration: const Duration(seconds: 3),
+        );
+      }
+    } catch (e) {
+      print('Error loading active location: $e');
+      Get.snackbar(
+        'Error',
+        'Failed to load active location: $e',
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: Colors.red,
+        colorText: Colors.white,
+        duration: const Duration(seconds: 3),
+      );
+    } finally {
+      isLoadingLocation = false;
+      update();
+    }
+  }
+
+  // Method to set target location device ID (called from external sources)
+  Future<void> setTargetLocation(String deviceId) async {
+    targetLocationDeviceId = deviceId;
+    await _loadCheckpointData();
+    update();
+  }
+
+  // Start the 30-second refresh timer
+  void _startRefreshTimer() {
+    _refreshTimer = Timer.periodic(const Duration(seconds: 30), (timer) {
+      if (checkpointData != null) {
+        _refreshCheckpointData();
+      }
+    });
+  }
+
+  // Refresh checkpoint data
+  Future<void> _refreshCheckpointData() async {
+    try {
+      final updatedLocation = await FirebaseLocationService.getLocationObject(
+        targetLocationDeviceId!,
+        loadCheckedInUsers: true,
+      );
+      
+      if (updatedLocation != null) {
+        checkpointData = updatedLocation;
+        isCheckedIn = updatedLocation.checkedInUsers.contains(currentUserDeviceId);
+        update();
+      }
+    } catch (e) {
+      print('Error refreshing checkpoint data: $e');
+    }
   }
 }
