@@ -77,6 +77,9 @@ class HomePageController extends GetxController {
       isLive = true;
       update();
 
+      // here need to send the firebase data
+
+
       // Show success toast
       Get.snackbar(
         'Success',

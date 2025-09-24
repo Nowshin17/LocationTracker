@@ -78,7 +78,7 @@ class AttendeeSessionScreen extends StatelessWidget {
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      controller.checkpointAddress,
+                                      controller.ownerDeviceInfo,
                                       style: TextStyle(
                                         fontSize: 14,
                                         color: Colors.grey[600],
@@ -95,7 +95,7 @@ class AttendeeSessionScreen extends StatelessWidget {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      controller.demoUserLocationCoords,
+                                      controller.userLocationCoords,
                                       style: TextStyle(
                                         fontSize: 12,
                                         color: Colors.blue[600],
@@ -199,7 +199,7 @@ class AttendeeSessionScreen extends StatelessWidget {
                   ],
 
                   // Live Counter - only show when user is in range or checked in
-                  if (controller.isInsideRadius || controller.isCheckedIn) ...[
+                  if (controller.checkedInUsers.isNotEmpty) ...[
                     const SizedBox(height: 20),
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -217,7 +217,7 @@ class AttendeeSessionScreen extends StatelessWidget {
                           Icon(Icons.people, color: Colors.blue[700], size: 20),
                           const SizedBox(width: 8),
                           Text(
-                            'Currently here: ${controller.currentAttendees}',
+                            'Currently checked in: ${controller.currentAttendees}',
                             style: TextStyle(
                               color: Colors.blue[700],
                               fontWeight: FontWeight.w600,
@@ -229,44 +229,32 @@ class AttendeeSessionScreen extends StatelessWidget {
                     ),
                   ],
 
-                  // Check-in status
-                  if (controller.isCheckedIn) ...[
-                    const SizedBox(height: 20),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed:
+                          controller.isButtonEnabled
+                              ? controller.checkIn
+                              : null,
+                      icon: const Icon(Icons.login),
+                      label: Text(
+                        controller.isCheckedIn ? 'Checked In' : 'Check In',
                       ),
-                      decoration: BoxDecoration(
-                        color: Colors.green.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: Colors.green.withOpacity(0.3),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor:
+                            controller.isCheckedIn
+                                ? Colors.green
+                                : Colors.deepPurple,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: const BoxDecoration(
-                              color: Colors.green,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          const Text(
-                            'Successfully checked in!',
-                            style: TextStyle(
-                              color: Colors.green,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 16,
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
-                  ],
+                  ),
+                  const SizedBox(height: 12),
                 ],
               ),
             ),
@@ -286,29 +274,16 @@ class _OSMMap extends StatelessWidget {
       controller.checkpointLocation.longitude,
     );
 
-    // Use demo user location if real location is not available
-    final userCenter =
-        controller.userLocation != null
-            ? ll.LatLng(
-              controller.userLocation!.latitude,
-              controller.userLocation!.longitude,
-            )
-            : const ll.LatLng(37.7759, -122.4184); // Demo user location
-
-    // Calculate center point between user and checkpoint for better view
-    final centerLat = (checkpointCenter.latitude + userCenter.latitude) / 2;
-    final centerLng = (checkpointCenter.longitude + userCenter.longitude) / 2;
-    final mapCenter = ll.LatLng(centerLat, centerLng);
+    final mapCenter = checkpointCenter;
 
     return Stack(
       children: [
         FlutterMap(
           options: MapOptions(
             initialCenter: mapCenter,
-            initialZoom: 15,
-            interactionOptions: const InteractionOptions(
-              flags: InteractiveFlag.none, // Disable interaction
-            ),
+            initialZoom: 16,
+            minZoom: 12,
+            maxZoom: 18,
           ),
           children: [
             TileLayer(
@@ -347,56 +322,6 @@ class _OSMMap extends StatelessWidget {
                     color: Colors.red,
                     size: 40,
                   ),
-                ),
-              ],
-            ),
-            // User location marker (blue dot) - always show
-            MarkerLayer(
-              markers: [
-                Marker(
-                  point: userCenter,
-                  width: 24,
-                  height: 24,
-                  alignment: Alignment.center,
-                  child: Container(
-                    width: 24,
-                    height: 24,
-                    decoration: BoxDecoration(
-                      color:
-                          controller.isCheckedIn ? Colors.green : Colors.blue,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 3),
-                      boxShadow:
-                          controller.isCheckedIn
-                              ? [
-                                BoxShadow(
-                                  color: Colors.green.withOpacity(0.5),
-                                  blurRadius: 8,
-                                  spreadRadius: 2,
-                                ),
-                              ]
-                              : null,
-                    ),
-                    child:
-                        controller.isCheckedIn
-                            ? const Icon(
-                              Icons.check,
-                              color: Colors.white,
-                              size: 14,
-                            )
-                            : null,
-                  ),
-                ),
-              ],
-            ),
-            // Distance line between user and checkpoint - always show
-            PolylineLayer(
-              polylines: [
-                Polyline(
-                  points: [checkpointCenter, userCenter],
-                  strokeWidth: 2.0,
-                  color:
-                      controller.isInsideRadius ? Colors.green : Colors.orange,
                 ),
               ],
             ),
